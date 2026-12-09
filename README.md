@@ -38,6 +38,7 @@ log.Attach(offer);                 // show a quest that is not taken yet
 
 log.Signal("cook", "stew");        // something happened: matching objectives move
 log.Report("fame", null, 3);       // a value the game owns: objectives rise to it
+log.Report(story, 0, 1);           // one objective of one quest (catching up as it is added)
 log.Tick(2);                       // time passed: deadlines run down, 0 fails
 
 log.Ready += q => ...;             // every objective done

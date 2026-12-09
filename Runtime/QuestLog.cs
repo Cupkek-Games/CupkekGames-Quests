@@ -6,7 +6,7 @@ namespace CupkekGames.Quests
 {
     /// <summary>
     /// The quests a player has, and the one place their progress changes. The game posts
-    /// what happened (<see cref="Signal"/>, <see cref="Report"/>); the log moves matching
+    /// what happened (<see cref="Signal"/>, <see cref="Report(string, string, int)"/>); the log moves matching
     /// objectives, marks quests Ready, and completes them on <see cref="TurnIn"/>, granting
     /// rewards into the game's <see cref="IQuestGrantContext"/>.
     /// Saved as part of the game state; call <see cref="Bind"/> after creating or loading
@@ -92,6 +92,20 @@ namespace CupkekGames.Quests
             Apply(kind, key, current => Math.Max(current, value));
         }
 
+        /// <summary>
+        /// One objective of a quest in the log now stands at <paramref name="value"/>: it rises
+        /// to it, never falls, while it is live. For a quest catching up on what already stands
+        /// as it is added (a hero hired before it came), without moving any other objective.
+        /// </summary>
+        public void Report(QuestState quest, int objective, int value)
+        {
+            if (quest == null) throw new ArgumentNullException(nameof(quest));
+            if (!Quests.Contains(quest)) throw new InvalidOperationException("The quest is not in the log.");
+            if (objective < 0 || objective >= quest.ObjectiveCount) throw new ArgumentOutOfRangeException(nameof(objective), objective, "The quest has no such objective.");
+            if (!quest.IsObjectiveLive(objective)) return;
+            if (Move(quest, objective, Math.Max(quest.Progress[objective], value)) && quest.AllObjectivesDone()) MarkReady(quest);
+        }
+
         private void Apply(string kind, string key, Func<int, int> next)
         {
             // Snapshot: a handler may add or remove quests.
@@ -102,16 +116,23 @@ namespace CupkekGames.Quests
                 for (int i = 0; i < quest.ObjectiveCount; i++)
                 {
                     if (!quest.IsObjectiveLive(i) || !quest.ObjectiveMatches(i, kind, key)) continue;
-                    int value = Math.Min(quest.ObjectiveRequired(i), next(quest.Progress[i]));
-                    if (value == quest.Progress[i]) continue;
-                    quest.Progress[i] = value;
+                    if (!Move(quest, i, next(quest.Progress[i]))) continue;
                     moved = true;
-                    Progressed?.Invoke(quest, i);
                     // An ordered quest takes one objective per signal.
                     if (quest.Definition.Ordered) break;
                 }
                 if (moved && quest.AllObjectivesDone()) MarkReady(quest);
             }
+        }
+
+        // Sets the objective's progress (capped at what it requires); whether it moved.
+        private bool Move(QuestState quest, int objective, int value)
+        {
+            value = Math.Min(quest.ObjectiveRequired(objective), value);
+            if (value == quest.Progress[objective]) return false;
+            quest.Progress[objective] = value;
+            Progressed?.Invoke(quest, objective);
+            return true;
         }
 
         private void MarkReady(QuestState quest)
